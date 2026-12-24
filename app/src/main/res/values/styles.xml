@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.TvDrop" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:colorPrimary">@color/background</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:colorBackgroundFloating">@color/surface</item>
+    </style>
+</resources>

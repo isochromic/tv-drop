@@ -1,0 +1,5 @@
+<resources>
+    <!-- Some TVs crop the edges of the picture. -->
+    <dimen name="safe_x">52dp</dimen>
+    <dimen name="safe_y">32dp</dimen>
+</resources>

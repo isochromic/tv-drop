@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1B1424">
+<meta name="apple-mobile-web-app-title" content="TV Drop">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="icon" href="/icon.png">
+<title>TV Drop</title>
+<style>
+  :root { --bg:#1B1424; --surface:#2A2036; --text:#FFF5E1; --muted:#B9A9C4; --accent:#FFC145; --bad:#FF9A8A; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { background: var(--bg); color: var(--text); font: 17px/1.4 -apple-system, system-ui, sans-serif; -webkit-text-size-adjust: 100%; }
+  body { margin: 0 auto; max-width: 560px; min-height: 100vh; min-height: 100dvh;
+    padding: calc(20px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom)); }
+  h1 { margin: 0; color: var(--accent); font: 900 34px/1.1 ui-rounded, -apple-system, system-ui, sans-serif; }
+  h2 { margin: 0; font-size: 20px; }
+  p { margin: 0; }
+  .muted { color: var(--muted); }
+  .bad { color: var(--bad); }
+  .small { font-size: 15px; }
+  button, .button { font: inherit; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  :focus-visible, input:focus-visible + .send { outline: 3px solid var(--text); outline-offset: 3px; }
+  .send { display: block; width: 100%; margin: 28px 0 10px; padding: 20px; border-radius: 34px; background: var(--accent);
+    color: var(--bg); font-size: 20px; font-weight: 700; text-align: center; }
+  .send:active { opacity: .8; }
+  #picker { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin: 36px 0 4px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { padding: 12px 0; border-bottom: 1px solid var(--surface); }
+  .row { display: flex; align-items: center; gap: 12px; }
+  .info { flex: 1; min-width: 0; }
+  .name { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .action { min-height: 44px; padding: 0 14px; border-radius: 22px; background: var(--surface); color: var(--text);
+    font-size: 15px; display: inline-flex; align-items: center; text-decoration: none; white-space: nowrap; }
+  progress { appearance: none; -webkit-appearance: none; display: block; width: 100%; height: 6px; margin-top: 8px; border: 0; border-radius: 3px; overflow: hidden; background: var(--surface); }
+  progress::-webkit-progress-bar { background: var(--surface); }
+  progress::-webkit-progress-value { background: var(--accent); }
+  progress::-moz-progress-bar { background: var(--accent); }
+  #offline { margin-top: 20px; padding: 14px 16px; border-radius: 14px; background: var(--surface); }
+  #pin { display: block; width: 100%; margin-top: 12px; padding: 14px; border: 2px solid var(--muted); border-radius: 16px;
+    background: var(--surface); color: var(--text); font: 700 32px/1.2 ui-rounded, system-ui, sans-serif; letter-spacing: .3em; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>TV Drop</h1>
+  <p class="muted" id="device">&nbsp;</p>
+</header>
+
+<form id="login" hidden>
+  <h2 style="margin-top:36px"><label for="pin">Enter the PIN shown on your TV</label></h2>
+  <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
+  <p class="bad" id="pinError" style="margin-top:16px" role="alert"></p>
+  <button class="send">Connect</button>
+</form>
+
+<main id="main" hidden>
+  <p id="offline" role="status" hidden>Can't reach the TV. Check that it's on, that TV Drop is receiving, and that this phone is on the same Wi-Fi.</p>
+  <input type="file" id="picker" multiple>
+  <label for="picker" class="send button">Choose files to send</label>
+  <p class="muted small">Photos, videos or anything in Files. Keep this page open while files are sending.</p>
+
+  <section id="sending" hidden>
+    <div class="head"><h2>Sending</h2><button class="action" id="clear" hidden>Clear</button></div>
+    <ul id="queue"></ul>
+  </section>
+
+  <section>
+    <div class="head"><h2>On the TV</h2><span class="muted small" id="free"></span></div>
+    <ul id="files"></ul>
+    <p class="muted" id="empty" hidden>Nothing here yet. Files you send will show up here and on the TV.</p>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const size = n => { const u = ['B','KB','MB','GB','TB']; let i = 0; while (n >= 1000 && i < 4) { n /= 1000; i++; } return (i && n < 10 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i]; };
+const fileUrl = name => '/api/files/' + encodeURIComponent(name);
+
+// Private browsing can refuse storage; the PIN then lasts for this visit only.
+const saved = { get() { try { return localStorage.pin; } catch { } }, set(v) { try { localStorage.pin = v; } catch { } } };
+let pin = saved.get() || '';
+function pinFromLink() {
+  if (/^#\d{4}$/.test(location.hash)) {
+    pin = location.hash.slice(1);
+    saved.set(pin);
+    history.replaceState(null, '', '/');
+  }
+}
+pinFromLink();
+addEventListener('hashchange', () => { pinFromLink(); refresh(); });
+
+function askPin(message) {
+  $('main').hidden = true;
+  if ($('login').hidden) { $('login').hidden = false; $('pin').value = ''; $('pin').focus(); }
+  $('pinError').textContent = message;
+}
+$('login').onsubmit = e => {
+  e.preventDefault();
+  pin = $('pin').value.trim();
+  $('login').hidden = true;
+  refresh();
+};
+
+let shown = '', free = Infinity, timer, latest = 0;
+async function refresh() {
+  clearTimeout(timer);
+  const id = ++latest;
+  try {
+    const r = await fetch('/api/state', { headers: { 'X-Pin': pin }, signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined });
+    if (id !== latest) return;
+    if (r.status === 401 || r.status === 429) {
+      const tried = pin;
+      pin = '';
+      askPin(r.status === 429 ? (await r.json()).error : tried ? 'That PIN didn\'t work. Check the TV and try again.' : '');
+      return;
+    }
+    if (!r.ok) throw new Error();
+    render(await r.json());
+    saved.set(pin);
+    $('offline').hidden = true;
+  } catch {
+    if (id !== latest) return;
+    $('offline').hidden = false;
+  }
+  $('login').hidden = true;
+  $('main').hidden = false;
+  timer = setTimeout(refresh, 3000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && $('login').hidden) refresh(); });
+
+function render(state) {
+  free = state.free;
+  $('device').textContent = state.device;
+  $('free').textContent = size(state.free) + ' free';
+  const key = JSON.stringify(state.files);
+  if (key === shown) return;
+  shown = key;
+  $('empty').hidden = state.files.length > 0;
+  $('files').replaceChildren(...state.files.map(f => {
+    const li = el('li', 'row'), info = el('div', 'info');
+    info.append(el('div', 'name', f.name), el('div', 'muted small', size(f.size)));
+    const save = el('a', 'action', 'Save');
+    save.href = fileUrl(f.name) + '?pin=' + pin;
+    save.download = f.name;
+    save.setAttribute('aria-label', 'Save ' + f.name + ' to this phone');
+    const del = el('button', 'action', 'Delete');
+    del.setAttribute('aria-label', 'Delete ' + f.name + ' from the TV');
+    // First tap asks, second tap deletes.
+    del.onclick = async () => {
+      if (!del.dataset.sure) {
+        del.dataset.sure = 1; del.textContent = 'Sure?'; del.classList.add('bad');
+        setTimeout(() => { delete del.dataset.sure; del.textContent = 'Delete'; del.classList.remove('bad'); }, 3000);
+        return;
+      }
+      del.disabled = true;
+      try { await fetch(fileUrl(f.name), { method: 'DELETE', headers: { 'X-Pin': pin } }); } catch { }
+      shown = '';
+      refresh();
+    };
+    li.append(info, save, del);
+    return li;
+  }));
+}
+
+// Files go one at a time: a phone's Wi-Fi gains nothing from sending in parallel.
+const queue = [];
+let busy = false;
+$('picker').onchange = e => {
+  for (const file of e.target.files) add(file);
+  e.target.value = '';
+  next();
+};
+function add(file) {
+  const li = el('li'), row = el('div', 'row'), info = el('div', 'info');
+  const job = { file, li, status: el('div', 'muted small', 'Waiting'), bar: el('progress'), button: el('button', 'action', 'Cancel'), state: 'waiting' };
+  job.bar.max = 1; job.bar.value = 0;
+  job.bar.setAttribute('aria-label', 'Sending ' + file.name);
+  info.append(el('div', 'name', file.name), job.status);
+  row.append(info, job.button);
+  li.append(row, job.bar);
+  job.button.onclick = () => {
+    if (job.state === 'failed') { job.state = 'waiting'; job.bar.value = 0; job.bar.hidden = false; note(job, 'Waiting'); job.button.textContent = 'Cancel'; update(); next(); }
+    else if (job.xhr) job.xhr.abort();
+    else remove(job);
+  };
+  queue.push(job);
+  $('queue').append(li);
+  update();
+}
+function note(job, text, bad) { job.status.textContent = text; job.status.className = 'small ' + (bad ? 'bad' : 'muted'); }
+function remove(job) { queue.splice(queue.indexOf(job), 1); job.li.remove(); update(); }
+function update() {
+  $('sending').hidden = !queue.length;
+  $('clear').hidden = !queue.some(j => j.state === 'done' || j.state === 'failed');
+}
+$('clear').onclick = () => queue.filter(j => j.state === 'done' || j.state === 'failed').forEach(remove);
+
+function next() {
+  if (busy) return;
+  const job = queue.find(j => j.state === 'waiting');
+  if (!job) return;
+  busy = true;
+  job.state = 'sending';
+  const finish = (state, text) => {
+    busy = false;
+    job.xhr = null;
+    job.state = state;
+    job.bar.hidden = true;
+    note(job, text, state === 'failed');
+    if (state === 'done') job.button.hidden = true; else job.button.textContent = 'Retry';
+    update(); refresh(); next();
+  };
+  if (job.file.size > free) return finish('failed', 'Not enough space on the TV');
+  const xhr = job.xhr = new XMLHttpRequest();
+  xhr.open('PUT', fileUrl(job.file.name));
+  xhr.setRequestHeader('X-Pin', pin);
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    job.bar.value = e.total ? e.loaded / e.total : 1;
+    note(job, size(e.loaded) + ' of ' + size(e.total));
+  };
+  xhr.onload = () => {
+    if (xhr.status === 201) return finish('done', 'Sent');
+    let message = 'The TV couldn\'t save this file';
+    try { message = JSON.parse(xhr.responseText).error; } catch { }
+    finish('failed', message);
+  };
+  xhr.onerror = () => finish('failed', 'Connection lost');
+  xhr.onabort = () => { busy = false; remove(job); next(); };
+  xhr.send(job.file);
+}
+addEventListener('beforeunload', e => { if (busy) e.preventDefault(); });
+
+refresh();
+</script>
+</body>
+</html>

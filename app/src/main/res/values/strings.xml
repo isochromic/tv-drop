@@ -1,0 +1,25 @@
+<resources>
+    <string name="app_name">TV Drop</string>
+    <string name="start">Start receiving</string>
+    <string name="stop">Stop receiving</string>
+    <string name="intro">Press Start, then scan the code with your iPhone camera to send photos, videos and files to this TV.</string>
+    <string name="no_network">This TV isn\'t connected to a network. Connect it to the same Wi-Fi as your iPhone and the code will appear here.</string>
+    <string name="start_failed">The TV couldn\'t start receiving. Restart the TV and try again.</string>
+    <string name="scan">Scan with your iPhone camera, or open this address in Safari:</string>
+    <string name="address">%1$s:%2$d</string>
+    <string name="pin">PIN %1$s</string>
+    <string name="files">On this TV</string>
+    <string name="empty">Files you send will show up here. They are saved in Download/TV Drop.</string>
+    <string name="free">%1$s free</string>
+    <string name="percent">%1$d%%</string>
+    <string name="open">Open</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm_delete">Delete %1$s from this TV?</string>
+    <string name="delete_failed">The file couldn\'t be deleted.</string>
+    <string name="no_app">No app on this TV can open this file. You can find it in Download/TV Drop with a file manager.</string>
+    <string name="need_storage">TV Drop needs storage access to save the files you send.</string>
+    <string name="stop_during_upload">A file is still arriving. Stop anyway?</string>
+    <string name="keep_receiving">Keep receiving</string>
+    <string name="notification">Ready to receive files</string>
+</resources>
