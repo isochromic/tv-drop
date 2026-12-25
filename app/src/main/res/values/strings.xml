@@ -13,11 +13,13 @@
     <string name="free">%1$s free</string>
     <string name="percent">%1$d%%</string>
     <string name="open">Open</string>
+    <string name="install">Install</string>
+    <string name="ok">OK</string>
     <string name="delete">Delete</string>
     <string name="cancel">Cancel</string>
     <string name="confirm_delete">Delete %1$s from this TV?</string>
     <string name="delete_failed">The file couldn\'t be deleted.</string>
-    <string name="no_app">No app on this TV can open this file. You can find it in Download/TV Drop with a file manager.</string>
+    <string name="no_app">No app on this TV can open %1$s. Install an app that opens this kind of file, then try again. The file is saved in Download/TV Drop.</string>
     <string name="need_storage">TV Drop needs storage access to save the files you send.</string>
     <string name="stop_during_upload">A file is still arriving. Stop anyway?</string>
     <string name="keep_receiving">Keep receiving</string>

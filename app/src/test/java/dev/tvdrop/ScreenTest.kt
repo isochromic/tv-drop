@@ -1,14 +1,18 @@
 package dev.tvdrop
 
+import android.app.AlertDialog
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Environment
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.widget.Button
 import android.widget.ListView
+import android.widget.TextView
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -21,6 +25,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowEnvironment
 import java.io.File
 import java.io.InputStream
 import java.time.Duration
@@ -35,6 +40,11 @@ class ScreenTest {
     init {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         Settings.Global.putString(RuntimeEnvironment.getApplication().contentResolver, "device_name", "Living Room TV")
+        // Robolectric keeps these two apart; on a device one contains the other.
+        @Suppress("DEPRECATION")
+        ShadowEnvironment.setExternalStorageDirectory(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).parentFile!!.toPath(),
+        )
     }
 
     private val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
@@ -86,10 +96,37 @@ class ScreenTest {
         val list = activity.findViewById<ListView>(R.id.files)
         assertEquals(4, list.count)
         list.requestFocus()
-        list.setSelection(1)
         tick()
+        assertEquals("newest file, below the upload", 1, list.selectedItemPosition)
         shoot("3-receiving")
+        val selected = list.selectedItem
+        store.receive("Newer.txt", 0, ByteArray(0).inputStream())
+        tick()
+        assertEquals("still on the same file", selected, list.selectedItem)
+        store.delete("Newer.txt")
+        tick()
+        assertEquals(selected, list.selectedItem)
+        fun nameColor(row: Int) = list.getChildAt(row).findViewById<TextView>(R.id.name).currentTextColor
+        assertEquals("selected row", activity.getColor(R.color.background), nameColor(1))
+        assertEquals("other rows", activity.getColor(R.color.text), nameColor(2))
+
+        list.performItemClick(list.getChildAt(1), 1, 1)
+        tick()
+        shoot("4-actions", ShadowDialog.getLatestDialog().window!!.decorView)
+        // Nothing here can open a PDF, and the screen has to say so.
+        shadowOf(activity.application).checkActivities(true)
+        shadowOf((ShadowDialog.getLatestDialog() as AlertDialog).listView).performItemClick(0)
+        tick()
+        val message = ShadowDialog.getLatestDialog()
+        assertTrue(message.findViewById<TextView>(android.R.id.message).text.startsWith("No app on this TV can open Recipe"))
+        shoot("5-no-app", message.window!!.decorView)
+        message.dismiss()
+
         toggle.requestFocus()
+        tick()
+        assertEquals("list lost focus", activity.getColor(R.color.text), nameColor(1))
+        shoot("6-button-focused")
+        assertFalse("no highlight without focus", android.R.attr.state_focused in list.selector.state)
 
         // Stopping now would lose the upload, so it asks first.
         toggle.performClick()

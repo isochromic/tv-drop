@@ -23,7 +23,6 @@ import android.widget.ImageView
 import android.widget.ListView
 import android.widget.ProgressBar
 import android.widget.TextView
-import android.widget.Toast
 import androidx.core.content.FileProvider
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
@@ -59,6 +58,12 @@ class MainActivity : Activity() {
             adapter = rows
             emptyView = this@MainActivity.findViewById(R.id.empty)
             itemsCanFocus = false
+            setOnFocusChangeListener { _, hasFocus ->
+                // Rows keep their selected colors after focus leaves the list unless they're laid out again.
+                invalidateViews()
+                // Android would pick the row nearest the button. Posted, because it does so after this call.
+                if (hasFocus) post { setSelection(rows.firstFile()) }
+            }
             setOnItemClickListener { _, _, position, _ -> (rows.getItem(position) as? File)?.let(::showActions) }
         }
     }
@@ -86,7 +91,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, permissions: Array<out String>, results: IntArray) {
         if (results.firstOrNull() == PackageManager.PERMISSION_GRANTED) start()
-        else toast(getString(R.string.need_storage))
+        else tell(getString(R.string.need_storage))
     }
 
     private fun stop() {
@@ -157,7 +162,7 @@ class MainActivity : Activity() {
     private fun showActions(file: File) {
         AlertDialog.Builder(this)
             .setTitle(file.name)
-            .setItems(arrayOf(getString(R.string.open), getString(R.string.delete))) { _, which ->
+            .setItems(arrayOf(getString(if (isApk(file)) R.string.install else R.string.open), getString(R.string.delete))) { _, which ->
                 if (which == 0) open(file) else confirmDelete(file)
             }
             .show()
@@ -167,7 +172,7 @@ class MainActivity : Activity() {
         AlertDialog.Builder(this)
             .setMessage(getString(R.string.confirm_delete, file.name))
             .setPositiveButton(R.string.delete) { _, _ ->
-                if (!store.delete(file.name)) toast(getString(R.string.delete_failed))
+                if (!store.delete(file.name)) tell(getString(R.string.delete_failed))
                 render()
             }
             .setNegativeButton(R.string.cancel, null)
@@ -175,7 +180,11 @@ class MainActivity : Activity() {
     }
 
     private fun open(file: File) {
-        val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+        val type = if (isApk(file)) {
+            "application/vnd.android.package-archive"
+        } else {
+            MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "*/*"
+        }
         try {
             val uri = FileProvider.getUriForFile(this, "dev.tvdrop.files", file)
             startActivity(
@@ -183,11 +192,16 @@ class MainActivity : Activity() {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
             )
         } catch (e: ActivityNotFoundException) {
-            toast(getString(R.string.no_app))
+            tell(getString(R.string.no_app, file.name))
         }
     }
 
-    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun isApk(file: File) = file.extension.equals("apk", ignoreCase = true)
+
+    /** A dialog rather than a toast, which is easy to miss on a TV. */
+    private fun tell(text: String) {
+        AlertDialog.Builder(this).setMessage(text).setPositiveButton(R.string.ok, null).show()
+    }
 
     /** Uploads in progress first, then received files. */
     private inner class Rows : BaseAdapter() {
@@ -202,7 +216,15 @@ class MainActivity : Activity() {
 
         override fun getCount() = items.size
         override fun getItem(position: Int) = items[position]
-        override fun getItemId(position: Int) = position.toLong()
+        override fun getItemId(position: Int) = when (val item = items[position]) {
+            is File -> item.name.hashCode().toLong()
+            else -> System.identityHashCode(item).toLong() or (1L shl 32)
+        }
+
+        /** Keeps the same file selected when a new one arrives above it. */
+        override fun hasStableIds() = true
+
+        fun firstFile() = items.indexOfFirst { it is File }.coerceAtLeast(0)
 
         override fun getView(position: Int, old: View?, parent: ViewGroup): View {
             val view = old ?: layoutInflater.inflate(R.layout.row_file, parent, false)
