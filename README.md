@@ -8,6 +8,14 @@ scan the QR code with the iPhone camera, and send files from the page that opens
 - The TV keeps receiving while you use other apps, until you press **Stop receiving**.
 - The connection is plain HTTP, so use it on a network you trust.
 
+## Install
+
+The latest version is always at this address, which also works in the Downloader app on the TV:
+
+    https://github.com/isochromic/tv-drop/releases/latest/download/TV-Drop.apk
+
+Needs Android 6 or later. New versions install over old ones and keep your files.
+
 ## Build
 
 Needs JDK 17+ and the Android SDK (platform 35).
