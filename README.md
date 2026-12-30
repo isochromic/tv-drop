@@ -12,7 +12,7 @@ scan the QR code with the iPhone camera, and send files from the page that opens
 
 The latest version is always at this address, which also works in the Downloader app on the TV:
 
-    https://github.com/isochromic/tv-drop/releases/latest/download/TV-Drop.apk
+    https://github.com/isochromic/tv-drop/raw/main/TV-Drop.apk
 
 Needs Android 6 or later. New versions install over old ones and keep your files.
 
